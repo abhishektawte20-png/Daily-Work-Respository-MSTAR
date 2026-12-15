@@ -1,40 +1,39 @@
-# Office Scripts version of the tracker buttons (SharePoint / Excel for the web)
+# Tracker on SharePoint (Excel for the web) - setup
 
-These replace the macro buttons when people work in the browser. **Not yet run in real Excel** - test on the DEMO first.
+**Not yet run in real Excel.** Test on `Daily_Update_Tracker_2027_DEMO.xlsx` first.
 
-## 1. Use an .xlsx copy
-Office Scripts work on `.xlsx`. Use `Daily_Update_Tracker_2027.xlsx` (or, to practise, open the DEMO `.xlsm` and **Save As -> .xlsx** - this only drops the macros).
+## How the workbook is organised
+- **Each team has its own tab** (named after the lead). Researchers type their daily numbers there, on their own rows.
+- **All_Teams** is the consolidated copy of every team. Nobody types there. It is refreshed by the *Refresh All Teams* script; Dashboard, Team_View and Due_Diligence read it.
+- **Actions** is the control sheet: one yellow box per task (add joiner, remove leaver, move team, ...).
+- **Control Panel** has health checks and a clickable list of all team tabs.
 
-## 2. Install the script (once)
-1. Open the workbook in Excel for the web -> **Automate** tab -> **New Script**.
-2. Delete the sample code, paste all of `TrackerActions.ts`, rename it **Tracker Actions**, **Save**.
-3. Click **Run**. First run only creates a sheet called **Actions** (the form).
-4. Optional: in the script's `...` menu choose **Add button** to put a Run button on the Actions sheet.
+## One-time install (2 scripts, ~3 minutes)
+Do this for each script. Open the workbook in Excel for the web, then:
+1. **Automate -> New Script**. Click in the code pane, **Ctrl+A**, **Delete**.
+2. Paste the whole script file, click the name at the top, rename it, **Save script**.
 
-## 3. Daily use
-On the **Actions** sheet: pick the action in B4, fill only the cells listed beside it (column C), click **Run**. The result (DONE / ERROR) shows in B18; inputs clear after a successful run.
-
-| Action | Fill in |
+| File | Name it |
 |---|---|
-| Add joiner | Names (B15, one name), ID (optional), Team lead, Target group, Date, Ramping Yes/No |
-| Add ramp batch | Names (B15, separated by `;`), Team lead, Target group, Date |
-| Advance ramp stage | Employee, Date |
-| Graduate from ramping | Employee, Date |
-| New ramp target | Ramp stage, Date, Number |
-| Remove leaver | Employee, Date (last working day) |
-| Move team | Employee, Team lead (the new one), Date (first day in new team) |
-| Add team lead | Names (B15) |
-| New weightage version | Date; optionally Weightage column + Number to set the changed weight |
-| New base target | Target group, Date, Number |
+| `TrackerActions.ts` | **Tracker Actions** |
+| `RefreshAllTeams.ts` | **Refresh All Teams** |
+| `NonUpdaterAlert.ts` (optional, for alerts) | **Non-updater alert** |
 
-## 4. Not-updated alerts (needs Power Automate)
-1. Save `NonUpdaterAlert.ts` as a second script, **Non-updater alert**.
-2. Power Automate -> **Scheduled cloud flow**, e.g. weekdays 17:00.
-3. Action **Excel Online (Business) -> Run script**: pick the workbook, script "Non-updater alert".
-4. Add **Apply to each** on the script's `result`; inside, **Post message in a chat or channel (Teams)** or **Send an email (V2)** using `employee`, `lead`, `status`, `pendingDays`, `lastUpdate`.
+Optional: in a script's `...` menu choose **Add button** to put a Run button on the sheet. Share a script with the workbook (`...` -> Share) so team leads see it.
+
+## Daily use
+- **Making a change:** Actions sheet -> fill ONE box (yellow cells only) -> **Automate -> Tracker Actions -> Run**. DONE/ERROR shows under the box. Several filled boxes all run.
+- **Entering numbers:** open your team tab, fill the blue cells on your own rows.
+- **Updating the dashboards:** **Automate -> Refresh All Teams -> Run** (about a minute). Or automate it below.
+
+## Nightly refresh + not-updated alerts (Power Automate)
+1. Power Automate -> **Scheduled cloud flow**, weekdays e.g. 18:00.
+2. **Excel Online (Business) -> Run script**: this workbook, script *Refresh All Teams*.
+3. Another **Run script**: *Non-updater alert*.
+4. **Apply to each** on its `result` -> **Post message in Teams** / **Send an email (V2)** using `employee`, `lead`, `status`, `pendingDays`, `lastUpdate`.
 
 ## Limits (honest)
-- No pop-ups: the "are you editing the right person / are you a team lead" guardrail cannot be reproduced. Use SharePoint permissions, Show Changes and version history instead.
-- The script does not re-lock Daily_Log; if you protect sheets by hand, it unprotects them when it needs to (works if there is no password).
-- A big workbook (~800k formulas) may recalculate slowly in the browser; the script switches to manual calculation while it runs.
-- Date cells must hold real dates (type `15-Mar-2027` or pick from the calendar).
+- Excel for the web cannot show pop-ups, so there is no "are you editing the right person?" warning. Team sheets lock the formulas (Review -> Unprotect Sheet has no password); Show Changes and version history show who typed what.
+- A person who moves team keeps their old rows (greyed) on the old team's tab; new rows start on the new team's tab.
+- People with no team lead have no team tab until you use MOVE TEAM / ADD JOINER to give them one.
+- Dashboards show data as of the last refresh (Settings!B13).
