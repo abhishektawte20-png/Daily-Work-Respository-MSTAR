@@ -50,11 +50,16 @@ function main(workbook: ExcelScript.Workbook): string {
     buildForm(workbook);
     return "Actions sheet created. Fill the form and run this script again.";
   }
-  const app = workbook.getApplication();
-  const oldMode = app.getCalculationMode();
+  // faster writes while the script runs; if the browser does not allow it, carry on regardless
+  let restoreCalc: (() => void) | undefined;
+  try {
+    const app = workbook.getApplication();
+    const oldMode = app.getCalculationMode();
+    app.setCalculationMode(ExcelScript.CalculationMode.manual);
+    restoreCalc = () => app.setCalculationMode(oldMode);
+  } catch (e) { restoreCalc = undefined; }
   let msg = "";
   try {
-    app.setCalculationMode(ExcelScript.CalculationMode.manual);
     const action = text(form, C_ACTION);
     switch (action) {
       case "Add joiner": msg = addJoiner(workbook, form); break;
@@ -70,7 +75,7 @@ function main(workbook: ExcelScript.Workbook): string {
       default: throw new Error("Pick an action in cell " + C_ACTION + ".");
     }
     form.getRange(C_RESULT).setValue("DONE: " + msg);
-    form.getRange(C_RESULT).getFormat().getFont().setColor("#2E7D32");
+    safe(() => form.getRange(C_RESULT).getFormat().getFont().setColor("#2E7D32"));
     // clear the inputs so the same action is not run twice by accident
     for (const a of [C_EMP, C_ID, C_LEAD, C_GROUP, C_DATE, C_RAMP, C_NUM, C_STAGE, C_WCOL, C_NAMES]) {
       form.getRange(a).clear(ExcelScript.ClearApplyTo.contents);
@@ -78,11 +83,11 @@ function main(workbook: ExcelScript.Workbook): string {
   } catch (e) {
     msg = "ERROR: " + (e as Error).message;
     form.getRange(C_RESULT).setValue(msg);
-    form.getRange(C_RESULT).getFormat().getFont().setColor("#C62828");
+    safe(() => form.getRange(C_RESULT).getFormat().getFont().setColor("#C62828"));
   } finally {
-    app.setCalculationMode(oldMode);
+    try { if (restoreCalc) restoreCalc(); } catch (e) { /* ignore */ }
   }
-  form.getRange(C_TIME).setValue(new Date().toISOString().replace("T", " ").substring(0, 19) + " UTC");
+  try { form.getRange(C_TIME).setValue(new Date().toISOString().replace("T", " ").substring(0, 19) + " UTC"); } catch (e) { /* ignore */ }
   console.log(msg);
   return msg;
 }
@@ -90,10 +95,7 @@ function main(workbook: ExcelScript.Workbook): string {
 // ---------------------------------------------------------------- form
 function buildForm(wb: ExcelScript.Workbook) {
   const ws = wb.addWorksheet("Actions");
-  ws.setTabColor("#FF6600");
   ws.getRange("A1").setValue("Actions - fill the cells your action needs, then run the script 'Tracker Actions'");
-  ws.getRange("A1").getFormat().getFont().setBold(true);
-  ws.getRange("A1").getFormat().getFont().setSize(14);
   ws.getRange("A2").setValue("Yellow cells are inputs. Cells are cleared after a successful run. The result appears in B18.");
   const rows: Cell[][] = [
     ["Action", "", "Pick one"],
@@ -113,19 +115,22 @@ function buildForm(wb: ExcelScript.Workbook) {
   ws.getRange("A17").setValue("RESULT");
   ws.getRange("A18").setValue("Last result");
   ws.getRange("A19").setValue("Last run");
-  ws.getRange("A4:A19").getFormat().getFont().setBold(true);
-  ws.getRange("C4:C15").getFormat().getFont().setItalic(true);
-  ws.getRange("C4:C15").getFormat().getFont().setColor("#595959");
+  ws.getRange(C_DATE).setNumberFormat("dd-mmm-yyyy");
+  // everything below is cosmetic: a failure here must never stop the form being created
+  safe(() => ws.setTabColor("#FF6600"));
+  safe(() => ws.getRange("A1").getFormat().getFont().setBold(true));
+  safe(() => ws.getRange("A1").getFormat().getFont().setSize(14));
+  safe(() => ws.getRange("A4:A19").getFormat().getFont().setBold(true));
+  safe(() => ws.getRange("C4:C15").getFormat().getFont().setItalic(true));
+  safe(() => ws.getRange("C4:C15").getFormat().getFont().setColor("#595959"));
   const inputs = ["B4", C_EMP, C_ID, C_LEAD, C_GROUP, C_DATE, C_RAMP, C_NUM, C_STAGE, C_WCOL, C_NAMES];
   for (const a of inputs) {
-    const r = ws.getRange(a);
-    r.getFormat().getFill().setColor("#FFF9DB");
-    r.getFormat().getFont().setColor("#0000FF");
+    safe(() => ws.getRange(a).getFormat().getFill().setColor("#FFF9DB"));
+    safe(() => ws.getRange(a).getFormat().getFont().setColor("#0000FF"));
   }
-  ws.getRange(C_DATE).setNumberFormat("dd-mmm-yyyy");
-  ws.getRange("A:A").getFormat().setColumnWidth(190);
-  ws.getRange("B:B").getFormat().setColumnWidth(260);
-  ws.getRange("C:C").getFormat().setColumnWidth(520);
+  safe(() => ws.getRange("A:A").getFormat().setColumnWidth(190));
+  safe(() => ws.getRange("B:B").getFormat().setColumnWidth(260));
+  safe(() => ws.getRange("C:C").getFormat().setColumnWidth(520));
   listRule(ws, C_ACTION, ACTIONS.join(","));
   listRule(ws, C_EMP, "=Roster!$B$7:$B$406");
   listRule(ws, C_LEAD, "=Teams!$A$7:$A$26");
@@ -133,11 +138,17 @@ function buildForm(wb: ExcelScript.Workbook) {
   listRule(ws, C_RAMP, "Yes,No");
   listRule(ws, C_STAGE, "=Ramping!$F$7:$F$16");
   listRule(ws, C_WCOL, "=Weightages!$B$6:$Q$6");
-  ws.activate();
+  safe(() => ws.activate());
+}
+
+// run a cosmetic step; never let it abort the script
+function safe(fn: () => void) {
+  try { fn(); } catch (e) { /* cosmetic only */ }
 }
 
 function listRule(ws: ExcelScript.Worksheet, addr: string, source: string) {
-  ws.getRange(addr).getDataValidation().setRule({ list: { inCellDropDown: true, source: source } });
+  // dropdowns are a convenience; the script also validates every value itself
+  safe(() => ws.getRange(addr).getDataValidation().setRule({ list: { inCellDropDown: true, source: source } }));
 }
 
 // ---------------------------------------------------------------- helpers
@@ -226,15 +237,19 @@ function appendRampRow(wb: ExcelScript.Workbook, name: string, serial: number, s
 }
 
 // create one Daily_Log row per calendar day from d1 to d2 (inclusive); returns count
+function nextLogRow(lg: ExcelScript.Worksheet): number {
+  const b = lg.getRange("B" + LOG_FIRST + ":B" + LOG_SCAN_LAST).getValues();
+  let last = -1;
+  for (let i = 0; i < b.length; i++) if (String(b[i][0]).trim() !== "") last = i;
+  return LOG_FIRST + last + 1;
+}
+
 function appendLogRows(wb: ExcelScript.Workbook, name: string, d1: number, d2: number): number {
   const lg = wb.getWorksheet("Daily_Log");
   unprotect(lg);
   const n = d2 - d1 + 1;
   if (n < 1) return 0;
-  const b = lg.getRange("B" + LOG_FIRST + ":B" + LOG_SCAN_LAST).getValues();
-  let last = -1;
-  for (let i = 0; i < b.length; i++) if (String(b[i][0]).trim() !== "") last = i;
-  const firstR = LOG_FIRST + last + 1;
+  const firstR = nextLogRow(lg);
   const lastR = firstR + n - 1;
   if (lastR > LOG_SCAN_LAST) throw new Error("Daily_Log is full.");
   if (lastR > LOG_FORMULA_LAST) {
@@ -258,13 +273,21 @@ function createJoiner(wb: ExcelScript.Workbook, name: string, id: string, lead: 
   if (yearOf(start) > yr) throw new Error("Start date is after the tracker year " + yr + ".");
   const r = firstEmpty(ros, "B", ROST_FIRST, ROST_LAST);
   if (r === 0) throw new Error("The Roster is full (400 rows).");
+  // check EVERYTHING has room before writing anything, so a person is never half-added
+  const logStart = Math.max(start, serialOfYmd(yr, 1, 1));
+  const logEnd = serialOfYmd(yr, 12, 31);
+  if (nextLogRow(wb.getWorksheet("Daily_Log")) + (logEnd - logStart) > LOG_SCAN_LAST) throw new Error("Daily_Log is full.");
+  if (ramp) {
+    firstRampStage(wb);
+    if (firstEmpty(wb.getWorksheet("Ramping"), "H", 7, 206) === 0) throw new Error("The ramp-progress table on Ramping is full (200 rows).");
+  }
   ros.getRange("A" + r + ":F" + r).setValues([[id, name, lead, batch, start, ""]]);
   ros.getRange("H" + r).setValue(grp);
   ros.getRange("J" + r).setValue(start);
   ros.getRange("E" + r).setNumberFormat("dd-mmm-yyyy");
   ros.getRange("J" + r).setNumberFormat("dd-mmm-yyyy");
   if (ramp) appendRampRow(wb, name, start, firstRampStage(wb));
-  return appendLogRows(wb, name, Math.max(start, serialOfYmd(yr, 1, 1)), serialOfYmd(yr, 12, 31));
+  return appendLogRows(wb, name, logStart, logEnd);
 }
 
 // ---------------------------------------------------------------- actions
