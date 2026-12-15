@@ -10,6 +10,7 @@ const LAST_COL = "AR";
 const NCOLS = 44;
 const CHUNK = 1500;      // rows moved per call (keeps each call small)
 const OLD_SCAN_LAST = 70000;
+const UTC_OFFSET_HOURS = 5.5;   // your time zone (5.5 = India). Used to stamp 'today' for the pending/target maths
 
 type Cell = string | number | boolean;
 
@@ -68,8 +69,12 @@ function main(workbook: ExcelScript.Workbook): string {
       safe(() => all.getRange("AM" + FIRST_ROW + ":AM" + end).setNumberFormat("0%"));
       for (const c of ["AI", "AK", "AL", "AN"]) safe(() => all.getRange(c + FIRST_ROW + ":" + c + end).setNumberFormat("0.00"));
     }
-    workbook.getWorksheet("Settings").getRange("B13").setValue(
-      new Date().toISOString().replace("T", " ").substring(0, 16));
+    const settings = workbook.getWorksheet("Settings");
+    settings.getRange("B13").setValue(new Date(Date.now() + UTC_OFFSET_HOURS * 3600000).toISOString().replace("T", " ").substring(0, 16));
+    const local = new Date(Date.now() + UTC_OFFSET_HOURS * 3600000);
+    // "today" for the whole workbook (replaces the slow volatile TODAY() function)
+    settings.getRange("B12").setValue(Math.round(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) / 86400000) + 25569);
+    safe(() => settings.getRange("B12").setNumberFormat("dd-mmm-yyyy"));
     msg = rows.length + " rows from " + (leads.length - missing.length) + " team sheet(s) copied to All_Teams." +
       (missing.length > 0 ? " No sheet found for: " + missing.join(", ") + "." : "");
   } finally {

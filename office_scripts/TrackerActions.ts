@@ -8,6 +8,7 @@ const ROST_FIRST = 7;
 const ROST_LAST = 406;
 const LOG_FIRST = 7;
 const LOG_LASTCOL = "AR";
+const POOL = "Not assigned (Ramping pool)";   // team lead used for people who have no lead yet
 
 type Cell = string | number | boolean;
 
@@ -28,7 +29,7 @@ function main(workbook: ExcelScript.Workbook): string {
 
   const blocks: Block[] = [
     { title: "Add joiner", first: 5, defaults: ["", "", "", "Yes", "Standard"], result: 10, run: addJoiner },
-    { title: "Add ramp batch", first: 13, defaults: ["", "", "", "Standard"], result: 17, run: addRampBatch },
+    { title: "Add ramp batch", first: 13, defaults: ["", POOL, "", "Standard"], result: 17, run: addRampBatch },
     { title: "Move up a ramp week", first: 20, defaults: ["", "", "Next stage"], result: 23, run: advanceRamp },
     { title: "Remove leaver", first: 26, defaults: ["", ""], result: 28, run: removeLeaver },
     { title: "Move team", first: 31, defaults: ["", "", ""], result: 34, run: moveTeam },
@@ -55,25 +56,14 @@ function main(workbook: ExcelScript.Workbook): string {
     for (const ws of workbook.getWorksheets()) {
       if (ws.getProtection().getProtected()) { ws.getProtection().unprotect(); reprotect.push(ws); }
     }
+    const formVals = form.getRange("B5:B56").getValues();   // read the whole form once
     for (const b of blocks) {
-      const cells = form.getRange("B" + b.first + ":B" + (b.first + b.defaults.length - 1)).getValues().map(r => r[0]);
+      const cells = formVals.slice(b.first - 5, b.first - 5 + b.defaults.length).map(r => r[0]);
       const active = cells.some((c, i) => String(c ?? "").trim() !== b.defaults[i]);
       if (!active) continue;
       ran++;
-      const out = form.getRange("B" + b.result);
-      try {
-        const msg = b.run(workbook, cells);
-        out.setValue("DONE: " + msg);
-        safe(() => out.getFormat().getFont().setColor("#2E7D32"));
-        form.getRange("B" + b.first + ":B" + (b.first + b.defaults.length - 1))
-          .setValues(b.defaults.map(d => [d]));   // reset the box (keeps the dropdown defaults)
-        lines.push(b.title + ": done");
-      } catch (e) {
-        failed++;
-        out.setValue("ERROR: " + (e as Error).message);
-        safe(() => out.getFormat().getFont().setColor("#C62828"));
-        lines.push(b.title + ": ERROR");
-      }
+      if (runBlock(workbook, form, b, cells)) lines.push(b.title + ": done");
+      else { failed++; lines.push(b.title + ": ERROR"); }
     }
   } finally {
     for (const ws of reprotect) {
@@ -87,6 +77,23 @@ function main(workbook: ExcelScript.Workbook): string {
   safe(() => form.getRange("B3").setValue(status));
   console.log(status + " | " + lines.join("; "));
   return status;
+}
+
+// run one box; show DONE / ERROR under it; returns true if it worked
+function runBlock(wb: ExcelScript.Workbook, form: ExcelScript.Worksheet, b: Block, cells: Cell[]): boolean {
+  const out = form.getRange("B" + b.result);
+  try {
+    const msg = b.run(wb, cells);
+    out.setValue("DONE: " + msg);
+    safe(() => out.getFormat().getFont().setColor("#2E7D32"));
+    form.getRange("B" + b.first + ":B" + (b.first + b.defaults.length - 1))
+      .setValues(b.defaults.map(d => [d]));   // reset the box (keeps the dropdown defaults)
+    return true;
+  } catch (e) {
+    out.setValue("ERROR: " + (e as Error).message);
+    safe(() => out.getFormat().getFont().setColor("#C62828"));
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- helpers
@@ -263,16 +270,23 @@ function addRampBatch(wb: ExcelScript.Workbook, v: Cell[]): string {
   let added = 0;
   const skipped: string[] = [];
   for (const nm of names) {
-    try {
-      createJoiner(wb, nm, lead, grp, start, true, batch);
-      added++;
-    } catch (e) {
-      skipped.push(nm + " (" + (e as Error).message + ")");
-    }
+    const problem = tryAddOne(wb, nm, lead, grp, start, batch);
+    if (problem === "") added++;
+    else skipped.push(nm + " (" + problem + ")");
   }
   if (added === 0) throw new Error("Nobody was added: " + skipped.join("; "));
   return added + " researcher(s) added to " + lead + " in " + firstRampStage(wb) + "." +
     (skipped.length > 0 ? " NOT added: " + skipped.join("; ") : "");
+}
+
+// add one batch member; returns "" if it worked, otherwise the reason it did not
+function tryAddOne(wb: ExcelScript.Workbook, nm: string, lead: string, grp: string, start: number, batch: string): string {
+  try {
+    createJoiner(wb, nm, lead, grp, start, true, batch);
+    return "";
+  } catch (e) {
+    return (e as Error).message;
+  }
 }
 
 function advanceRamp(wb: ExcelScript.Workbook, v: Cell[]): string {
