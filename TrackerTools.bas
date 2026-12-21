@@ -803,3 +803,63 @@ Public Sub RefreshAllTeams()
     Tell (outRow - LOG_FIRST) & " rows from " & nTeams & " team sheet(s) copied to All_Teams." & _
          IIf(Len(missing) > 0, vbLf & "No sheet found for: " & missing, "") & vbLf & "Dashboards are now up to date.", "Refresh done"
 End Sub
+
+' ---------------------------------------------------------------- upcoming batches (Batches tab, 3 tables of 11)
+Public Sub OnboardBatch1()
+    OnboardBatch 1
+End Sub
+
+Public Sub OnboardBatch2()
+    OnboardBatch 2
+End Sub
+
+Public Sub OnboardBatch3()
+    OnboardBatch 3
+End Sub
+
+Private Sub OnboardBatch(ByVal k As Long)
+    Dim ws As Worksheet, b0 As Long, lead As String, grp As String, d As Date, i As Long, nm As String
+    Dim names As String, cnt As Long, added As Long, skipped As String, why As String, n As Long, ttl As String
+    ttl = "Onboard batch " & k
+    If Not SheetExists("Batches") Then
+        Tell "The Batches tab is missing.", ttl, True
+        Exit Sub
+    End If
+    Set ws = Sh("Batches")
+    b0 = 4 + (k - 1) * 19
+    If Not IsDate(ws.Cells(b0 + 1, 2).Value) Then
+        Tell "Please type the batch START DATE (yellow cell next to 'Start date') first.", ttl, True
+        Exit Sub
+    End If
+    d = CDate(ws.Cells(b0 + 1, 2).Value)
+    lead = Trim$(CStr(ws.Cells(b0 + 1, 4).Value))
+    If Not IsLead(lead) Then
+        Tell "The team '" & lead & "' is not on the Teams list. Pick one from the drop-down.", ttl, True
+        Exit Sub
+    End If
+    grp = Trim$(CStr(ws.Cells(b0 + 1, 6).Value))
+    If grp = "" Then grp = "Standard"
+    For i = 1 To 11
+        If Len(Trim$(CStr(ws.Cells(b0 + 3 + i, 2).Value))) > 0 Then cnt = cnt + 1
+    Next i
+    If cnt = 0 Then
+        Tell "Type the names in the table first.", ttl, True
+        Exit Sub
+    End If
+    If Not Confirm("Onboard " & cnt & " researcher(s) into '" & lead & "' starting " & Format(d, "dd-mmm-yyyy") & "?" & vbLf & "They start in " & FirstStage() & " on the Ramping tab.", ttl) Then Exit Sub
+    SpeedUp True
+    For i = 1 To 11
+        nm = Trim$(CStr(ws.Cells(b0 + 3 + i, 2).Value))
+        If Len(nm) > 0 Then
+            why = ""
+            n = CreateJoiner(nm, lead, grp, d, True, "Batch " & k, why)
+            If n >= 0 Then
+                added = added + 1
+            Else
+                skipped = skipped & nm & " (" & why & "); "
+            End If
+        End If
+    Next i
+    SpeedUp False
+    Tell added & " researcher(s) onboarded from Batch " & k & "." & IIf(Len(skipped) > 0, vbLf & "NOT added: " & skipped, "") & vbLf & "Click REFRESH ALL TEAMS to update the dashboards.", "Done"
+End Sub
