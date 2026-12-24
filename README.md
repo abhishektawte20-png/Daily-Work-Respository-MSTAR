@@ -1,6 +1,6 @@
 # Private Co - Daily Update Tracker 2027
 
-**One file: `Daily_Update_Tracker_2027_DEMO.xlsm`** (demo data - try everything on it first). When happy, the clean file `Daily_Update_Tracker_2027.xlsm` is the real one.
+**One file: `Daily_Update_Tracker_2027.xlsm`** - real roster (74 active people, 7 team leads + a CCL tab), no demo numbers.
 `TrackerTools.bas` is a readable copy of the macros that are already inside the workbook - you never paste it anywhere.
 
 ## Who does what
@@ -23,7 +23,7 @@ Team leaders above the leads (Shahid, Neha) are not in the tracker.
 Add Joiner - Add Ramp Batch - Move Up a Ramp Week - Remove Leaver - Move Team - Add Team Lead - New Weightage - New Base Target - New Ramp-Week Target - **Refresh All Teams**.
 After changes that touch people, click **Refresh All Teams** so All_Teams, Dashboard, Team_View and Due_Diligence update.
 
-## Test checklist (do on the DEMO, desktop Excel)
+## Test checklist (desktop Excel; test on a COPY of the file first)
 1. Add Joiner -> a name, a team, a date. New rows appear on that team tab.
 2. Add Ramp Batch -> 3 names; pick "Not assigned (Ramping pool)". Check Ramping tab.
 3. Move Up a Ramp Week, then Graduate.
@@ -37,6 +37,13 @@ After changes that touch people, click **Refresh All Teams** so All_Teams, Dashb
 - **Ramping**: the weekly stage targets (empty in the clean file).
 - **Teams / Roster**: real leads and people. People with no lead sit in "Not assigned (Ramping pool)".
 - Hide the grey tabs (right-click > Hide) and protect workbook structure (Review > Protect Workbook).
+
+## Tabs worth knowing
+- **CCL Researchers**: CCL researchers from every team, with the CCL column headers. Their real lead is in Roster > Notes. On dashboards they appear as the team 'CCL Researchers'.
+- **Weekly_Stats / Monthly_Stats**: every researcher for the week/month you pick.
+- **Researcher_View**: pick a name - stats, work-status day counts, dates not updated.
+- **Batches**: three tables of 11 for upcoming ramp batches; click ONBOARD.
+- Roster row / Phase / Target Group columns are hidden on team tabs (formulas still use them).
 
 ## Known limits
 - Buttons need **desktop Excel**; the browser cannot run macros or show pop-ups.
